@@ -31,7 +31,7 @@
     <rect x="50" y="280" width="120" height="58" rx="6" fill="#fff" stroke="#8aa6d6"/>
     <text x="110" y="300" text-anchor="middle" font-size="12" font-weight="600">crypto_core.py</text>
     <text x="110" y="316" text-anchor="middle" font-size="10" fill="#555">X25519 · HKDF</text>
-    <text x="110" y="330" text-anchor="middle" font-size="10" fill="#555">AES-256-GCM</text>
+    <text x="110" y="330" text-anchor="middle" font-size="10" fill="#555">ratchet.py: Double Ratchet</text>
 
     <rect x="180" y="280" width="120" height="58" rx="6" fill="#fff" stroke="#8aa6d6"/>
     <text x="240" y="300" text-anchor="middle" font-size="12" font-weight="600">identity.py</text>
@@ -93,7 +93,7 @@
   <!-- legend -->
   <g font-size="12" fill="#333">
     <text x="40" y="500" font-weight="700">Per session:</text>
-    <text x="130" y="500">fresh X25519 keys → HKDF-SHA256 → one AES-256-GCM key per direction (forward secrecy)</text>
+    <text x="130" y="500">fresh X25519 keys → HKDF → Double Ratchet: new AES-256-GCM key per message, new DH per reply</text>
     <text x="40" y="522" font-weight="700">Per user:</text>
     <text x="130" y="522">long-term Ed25519 key signs (names, identity key, transcript hash) → blocks man-in-the-middle</text>
     <text x="40" y="544" font-weight="700">Learn mode:</text>

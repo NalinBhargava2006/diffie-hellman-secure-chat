@@ -153,7 +153,7 @@ def main() -> None:
             (100, rec.tick),
             (300, alice.toggle_connection),
             (700, bob.toggle_connection),
-            (2600, caption("2  Messages are end-to-end encrypted with AES-256-GCM")),
+            (2600, caption("2  Double Ratchet: every message gets a new key, every reply a new DH key")),
             (300, say(alice, "Hi Bob! Is this channel secure?")),
             (1300, say(bob, "Yes, verified. Our safety codes match.")),
             (1300, lambda: alice.visualizer.master.select(1)),   # Alice: Wire view

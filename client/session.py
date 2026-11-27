@@ -12,7 +12,8 @@ Authenticated handshake (Phase 4):
       |  -- auth{Sign_idA(alice, bob, id_A, transcript)} ---->  |
       |  <---- auth{Sign_idB(bob, alice, id_B, transcript)} --  |
       both: verify signature, check id against trust store (TOFU)
-      |  -- msg{n, ct} -------------------------------------->  |
+      |  -- msg{h: {dh, pn, n}, ct} -------------------------->  |
+      messages: Double Ratchet (client/ratchet.py), a new key per message
 
 A man-in-the-middle who swaps the ephemeral keys makes the two transcripts
 differ, so the real signatures no longer verify, and it cannot forge new
@@ -32,10 +33,10 @@ from dataclasses import dataclass, field
 from client.crypto_core import (
     CryptoError,
     EphemeralKeyPair,
-    SecureChannel,
     SessionKeys,
     derive_session_keys,
 )
+from client.ratchet import DoubleRatchet, Header
 from client.identity import (
     IDENTITY_KEY_LEN,
     Identity,
@@ -45,7 +46,8 @@ from client.identity import (
     verify_signature,
 )
 
-HANDSHAKE_VERSION = 2
+HANDSHAKE_VERSION = 3  # v3: messages use the Double Ratchet
+CIPHER_SUITE = "X25519 + Double Ratchet (AES-256-GCM)"
 
 
 def b64e(data: bytes) -> str:
@@ -92,8 +94,8 @@ class Session:
         self.peer: str | None = None
         self.peer_identity: bytes | None = None
         self._keypair: EphemeralKeyPair | None = None
-        self._pending: SecureChannel | None = None   # keys derived, peer not yet verified
-        self._channel: SecureChannel | None = None   # verified and usable
+        self._pending: DoubleRatchet | None = None   # keys derived, peer not yet verified
+        self._channel: DoubleRatchet | None = None   # verified and usable
 
     # ------------------------------------------------------------------ state
     @property
@@ -117,7 +119,12 @@ class Session:
     def counters(self) -> tuple[int, int] | None:
         """(messages sent, messages received) in the current session."""
         c = self._channel
-        return (c.send_counter, c.last_recv_counter + 1) if c else None
+        return (c.sent, c.received) if c else None
+
+    @property
+    def ratchet(self) -> DoubleRatchet | None:
+        """The live Double Ratchet (read-only use: display and tests)."""
+        return self._channel
 
     @property
     def peer_fingerprint(self) -> str | None:
@@ -196,21 +203,22 @@ class Session:
 
         shared = self._keypair.exchange(peer_public)
         keys = derive_session_keys(shared, self._keypair.public_bytes, peer_public)
+        ratchet = DoubleRatchet(keys, self._keypair, peer_public)
 
         if not self.authenticated:
-            self._channel = SecureChannel(keys)
+            self._channel = ratchet
             res.events.append(Event(
                 "warning",
                 "INSECURE MODE: handshake is not signed, a man-in-the-middle could read everything",
             ))
             res.events.append(Event(
                 "secure",
-                f"encrypted session with {sender} (X25519 + AES-256-GCM, UNAUTHENTICATED). "
+                f"encrypted session with {sender} ({CIPHER_SUITE}, UNAUTHENTICATED). "
                 f"Safety code: {keys.safety_code}",
             ))
             return
 
-        self._pending = SecureChannel(keys)
+        self._pending = ratchet
         payload = auth_payload(self.name, sender, self.identity.public_bytes, keys.transcript_hash)
         res.out.append({"type": "auth", "sig": b64e(self.identity.sign(payload))})
         res.events.append(Event("info", f"key exchange done, verifying {sender}'s signature..."))
@@ -242,18 +250,23 @@ class Session:
         res.events.append(Event(
             "secure",
             f"secure session with {sender} established and VERIFIED "
-            f"(X25519 + Ed25519 + AES-256-GCM). Safety code: {self._channel.keys.safety_code}",
+            f"({CIPHER_SUITE} + Ed25519). Safety code: {self._channel.keys.safety_code}",
         ))
 
     def _on_msg(self, msg: dict, res: Result) -> None:
         if self._channel is None:
             raise CryptoError("encrypted message received before a verified session")
-        text = self._channel.decrypt(msg.get("n"), b64d(msg.get("ct")))
+        h = msg.get("h")
+        if not isinstance(h, dict):
+            raise CryptoError("message has no ratchet header")
+        header = Header(dh=b64d(h.get("dh")), pn=h.get("pn"), n=h.get("n"))
+        text = self._channel.decrypt(header, b64d(msg.get("ct")))
         res.events.append(Event("message", text, msg.get("from")))
 
     # ----------------------------------------------------------------- output
     def encrypt(self, text: str) -> dict:
         if self._channel is None:
             raise NotReady("no secure session yet - waiting for a peer / key exchange")
-        n, ct = self._channel.encrypt(text)
-        return {"type": "msg", "n": n, "ct": b64e(ct)}
+        header, ct = self._channel.encrypt(text)
+        return {"type": "msg", "h": {"dh": b64e(header.dh), "pn": header.pn, "n": header.n},
+                "ct": b64e(ct)}

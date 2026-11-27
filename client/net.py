@@ -41,6 +41,9 @@ class Snapshot:
     my_ephemeral: str | None
     sent: int
     received: int
+    ratchet_steps: int = 0
+    ratchet_public: str | None = None
+    next_message_index: int = 0
 
     @classmethod
     def of(cls, s: Session, connected: bool) -> "Snapshot":
@@ -57,6 +60,9 @@ class Snapshot:
             my_ephemeral=s.my_public.hex() if s.my_public else None,
             sent=sent,
             received=received,
+            ratchet_steps=s.ratchet.dh_steps if s.ratchet else 0,
+            ratchet_public=s.ratchet.ratchet_public.hex() if s.ratchet else None,
+            next_message_index=s.ratchet.send_index if s.ratchet else 0,
         )
 
 

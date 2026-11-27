@@ -1,38 +1,36 @@
-"""Cryptographic building blocks for the secure chat (Phase 3).
+"""Cryptographic building blocks for the secure chat.
 
     1. Key exchange   X25519 (elliptic-curve Diffie-Hellman), fresh keys
                       every session -> forward secrecy
-    2. Key derivation HKDF-SHA256 turns the raw shared secret into two
-                      independent 256-bit keys, one per direction
-    3. Encryption     AES-256-GCM: confidentiality + integrity. The nonce is
-                      a per-direction message counter, so it never repeats,
-                      and the receiver rejects replayed / reordered counters.
+    2. Key derivation HKDF-SHA256 turns the raw shared secret into the
+                      Double Ratchet's root key and first chain key
+    3. Messaging      client/ratchet.py: Double Ratchet, a new AES-256-GCM
+                      key for every message and a new DH exchange every
+                      time the conversation changes direction
 
-Phase 3 handshake is NOT authenticated yet: an active man-in-the-middle can
-swap the public keys. The safety code below lets users detect that by
-comparing codes out-of-band; Phase 4 adds signatures to block it outright.
+The handshake is authenticated with Ed25519 signatures (client/identity.py);
+the safety code below lets users additionally compare sessions out of band.
 """
 
 from __future__ import annotations
 
 import hashlib
 import hmac
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 
-from cryptography.exceptions import InvalidTag
 from cryptography.hazmat.primitives import hashes, serialization
 from cryptography.hazmat.primitives.asymmetric.x25519 import (
     X25519PrivateKey,
     X25519PublicKey,
 )
-from cryptography.hazmat.primitives.ciphers.aead import AESGCM
 from cryptography.hazmat.primitives.kdf.hkdf import HKDF
 
+# Domain-separation label for every hash/KDF/signature. Kept at "v1" on
+# purpose: identity fingerprints are derived from it, and changing it would
+# change every user's fingerprint. Protocol changes bump HANDSHAKE_VERSION.
 PROTOCOL_LABEL = b"dh-secure-chat v1"
 PUBLIC_KEY_LEN = 32
-KEY_LEN = 32           # AES-256
-NONCE_LEN = 12         # standard GCM nonce
-MAX_COUNTER = 2**64 - 1
+KEY_LEN = 32           # AES-256 / chain keys
 
 
 class CryptoError(Exception):
@@ -43,7 +41,7 @@ class CryptoError(Exception):
 # Key exchange
 # --------------------------------------------------------------------------
 class EphemeralKeyPair:
-    """A one-session X25519 key pair. Discarded when the session ends."""
+    """An X25519 key pair: one per handshake, and one per ratchet step."""
 
     def __init__(self) -> None:
         self._private = X25519PrivateKey.generate()
@@ -70,9 +68,12 @@ class EphemeralKeyPair:
 # --------------------------------------------------------------------------
 @dataclass(frozen=True)
 class SessionKeys:
-    send_key: bytes
-    recv_key: bytes
-    transcript_hash: bytes  # binds the keys to both public keys
+    """Output of the handshake, input to the Double Ratchet."""
+
+    root_key: bytes          # first root key of the ratchet
+    initial_chain: bytes     # responder's sending chain until it first ratchets
+    transcript_hash: bytes   # binds everything to both handshake public keys
+    initiator: bool          # True for the side with the smaller public key
 
     @property
     def safety_code(self) -> str:
@@ -93,12 +94,10 @@ def transcript(pub_a: bytes, pub_b: bytes) -> bytes:
 
 
 def derive_session_keys(shared_secret: bytes, my_public: bytes, peer_public: bytes) -> SessionKeys:
-    """HKDF the X25519 output into one key per direction.
+    """HKDF the handshake's X25519 output into the ratchet's starting keys.
 
-    Each direction gets its own key so the two sides' counters (and so their
-    GCM nonces) can never collide. The side with the lexicographically smaller
-    public key sends with the first key - both sides agree on this without
-    any extra negotiation.
+    Roles come from comparing the two public keys, so both sides agree on who
+    is the initiator without any extra message.
     """
     th = transcript(my_public, peer_public)
     okm = HKDF(
@@ -107,55 +106,9 @@ def derive_session_keys(shared_secret: bytes, my_public: bytes, peer_public: byt
         salt=th,
         info=PROTOCOL_LABEL + b"|session keys",
     ).derive(shared_secret)
-    key_low, key_high = okm[:KEY_LEN], okm[KEY_LEN:]
-    if my_public < peer_public:
-        return SessionKeys(send_key=key_low, recv_key=key_high, transcript_hash=th)
-    return SessionKeys(send_key=key_high, recv_key=key_low, transcript_hash=th)
-
-
-# --------------------------------------------------------------------------
-# Authenticated encryption
-# --------------------------------------------------------------------------
-def _nonce(counter: int) -> bytes:
-    return bytes(4) + counter.to_bytes(8, "big")
-
-
-def _aad(counter: int, transcript_hash: bytes) -> bytes:
-    # Authenticated (not encrypted) data: ties each ciphertext to its counter
-    # and to this specific session.
-    return PROTOCOL_LABEL + b"|msg|" + transcript_hash + counter.to_bytes(8, "big")
-
-
-@dataclass
-class SecureChannel:
-    """Encrypts outgoing and decrypts incoming messages for one session."""
-
-    keys: SessionKeys
-    send_counter: int = 0
-    last_recv_counter: int = -1
-    _send: AESGCM = field(init=False, repr=False)
-    _recv: AESGCM = field(init=False, repr=False)
-
-    def __post_init__(self) -> None:
-        self._send = AESGCM(self.keys.send_key)
-        self._recv = AESGCM(self.keys.recv_key)
-
-    def encrypt(self, plaintext: str) -> tuple[int, bytes]:
-        if self.send_counter > MAX_COUNTER:
-            raise CryptoError("message counter exhausted; start a new session")
-        n = self.send_counter
-        self.send_counter += 1
-        ct = self._send.encrypt(_nonce(n), plaintext.encode("utf-8"), _aad(n, self.keys.transcript_hash))
-        return n, ct
-
-    def decrypt(self, counter: int, ciphertext: bytes) -> str:
-        if not isinstance(counter, int) or not 0 <= counter <= MAX_COUNTER:
-            raise CryptoError("invalid message counter")
-        if counter <= self.last_recv_counter:
-            raise CryptoError(f"replayed or out-of-order message (counter {counter})")
-        try:
-            pt = self._recv.decrypt(_nonce(counter), ciphertext, _aad(counter, self.keys.transcript_hash))
-        except InvalidTag:
-            raise CryptoError("message failed authentication (tampered or wrong key)") from None
-        self.last_recv_counter = counter
-        return pt.decode("utf-8")
+    return SessionKeys(
+        root_key=okm[:KEY_LEN],
+        initial_chain=okm[KEY_LEN:],
+        transcript_hash=th,
+        initiator=my_public < peer_public,
+    )

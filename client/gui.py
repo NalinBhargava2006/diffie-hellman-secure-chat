@@ -49,6 +49,8 @@ ATTACK_MARKERS = ("INVALID", "CHANGED", "did not send an identity key")
 def short_frame(frame: dict, width: int = 28) -> str:
     """Compact JSON with long values (keys, ciphertext) truncated."""
     def cut(v):
+        if isinstance(v, dict):  # e.g. the ratchet header {"dh": ..., "pn": .., "n": ..}
+            return {k: cut(x) for k, x in v.items()}
         if isinstance(v, str) and len(v) > width:
             return v[:width] + "…"
         return v
@@ -161,7 +163,9 @@ class ChatApp(ttk.Frame):
             ("peer_fp", "Peer identity fingerprint"),
             ("safety", "Session safety code"),
             ("counters", "Messages sent / received"),
-            ("eph", "Your ephemeral X25519 key"),
+            ("eph", "Your handshake X25519 key"),
+            ("ratchet", "Double Ratchet"),
+            ("ratchet_key", "Your current ratchet key"),
         ]
         for i, (key, label) in enumerate(rows):
             ttk.Label(tab, text=label, style="Header.TLabel").grid(row=i, column=0, sticky="nw", pady=3)
@@ -294,13 +298,21 @@ class ChatApp(ttk.Frame):
         v["mode"].set("Authenticated (signed handshake)" if s.authenticated
                       else "INSECURE: unsigned handshake")
         v["peer"].set(s.peer or "-")
-        v["algorithms"].set("X25519 + HKDF-SHA256 + AES-256-GCM"
+        v["algorithms"].set("X25519 + Double Ratchet (HKDF/HMAC-SHA256, AES-256-GCM)"
                             + (" + Ed25519 signatures" if s.authenticated else ""))
         v["my_fp"].set(s.my_fingerprint or "- (insecure mode)")
         v["peer_fp"].set(s.peer_fingerprint or "-")
         v["safety"].set(s.safety_code or "-")
         v["counters"].set(f"{s.sent} / {s.received}" if s.established else "-")
         v["eph"].set(s.my_ephemeral or "-")
+        if s.established:
+            v["ratchet"].set(f"{s.ratchet_steps} DH ratchet step(s); next message uses key "
+                             f"#{s.next_message_index} of the current chain. Every message "
+                             f"gets a new key; every reply brings a new DH key.")
+            v["ratchet_key"].set(s.ratchet_public or "-")
+        else:
+            v["ratchet"].set("-")
+            v["ratchet_key"].set("-")
 
         if self.attack_detected:
             self._set_banner("attack")

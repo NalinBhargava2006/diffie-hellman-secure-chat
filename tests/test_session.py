@@ -46,7 +46,8 @@ class TestInsecureHandshake(unittest.TestCase):
     def test_message_round_trip(self):
         handshake(self.alice, self.bob)
         frame = self.alice.encrypt("hello")
-        self.assertEqual(set(frame), {"type", "n", "ct"})
+        self.assertEqual(set(frame), {"type", "h", "ct"})
+        self.assertEqual(set(frame["h"]), {"dh", "pn", "n"})
         ev = self.bob.handle({**frame, "from": "alice"}).events[0]
         self.assertEqual((ev.kind, ev.text, ev.sender), ("message", "hello", "alice"))
 

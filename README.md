@@ -6,13 +6,13 @@
 An end-to-end encrypted chat application built around the Diffie-Hellman key exchange, with a live man-in-the-middle attack and the defence that stops it.
 
 - **Elliptic-curve Diffie-Hellman (X25519)** with fresh keys every session (forward secrecy)
-- **HKDF-SHA256** to derive one **AES-256-GCM** key per direction
+- **Double Ratchet** (the algorithm behind Signal): a new **AES-256-GCM** key for every message and a new X25519 exchange on every reply, giving forward secrecy and post-compromise security
 - **Ed25519-signed handshake** and **trust-on-first-use** identity pinning, which block man-in-the-middle attacks
 - **Passphrase-protected identity keys** (scrypt + AES-256-GCM)
 - **Untrusted relay server:** it only ever sees public keys, signatures and ciphertext
 - **Attacker mode:** the relay can become "Mallory" to demonstrate the attack live
 - **Learn mode:** classic `g^a mod p` Diffie-Hellman implemented from scratch and visualised step by step
-- **Tkinter GUI**, command-line client, and **115 automated tests** run by CI on Windows and Linux
+- **Tkinter GUI**, command-line client, and **127 automated tests** run by CI on Windows and Linux
 
 ![Demo: verified chat, Mallory blocked, then succeeding against insecure mode](docs/demo.gif)
 
@@ -115,7 +115,9 @@ sequenceDiagram
     A->>B: auth { Sign_idA("alice"|"bob"|id_A|transcript) }
     B->>A: auth { Sign_idB("bob"|"alice"|id_B|transcript) }
     Note over A,B: verify signature, check id against trust store (TOFU)
-    A->>B: msg { n, AES-256-GCM(k_A→B, nonce = n, aad = transcript|n) }
+    Note over A,B: Double Ratchet starts from the root key
+    A->>B: msg { header(dh, pn, n), AES-256-GCM(message key n, aad = transcript|header) }
+    B->>A: msg { header(new dh, pn, n), ... }  (new DH key: the ratchet turns)
 ```
 
 ### Cryptographic design
@@ -123,9 +125,10 @@ sequenceDiagram
 | Step | Purpose | Algorithm | Where |
 |---|---|---|---|
 | Key exchange | Agree on a shared secret over an open channel | X25519 (ECDH, RFC 7748), new keys per session | `client/crypto_core.py` |
-| Key derivation | Turn the raw secret into independent keys | HKDF-SHA256 (RFC 5869), salted with the transcript hash | `client/crypto_core.py` |
-| Encryption | Confidentiality **and** integrity | AES-256-GCM (NIST SP 800-38D), one key per direction | `client/crypto_core.py` |
-| Nonces / replay | Never reuse a nonce, reject replays | 64-bit message counter as nonce; receiver requires it to increase | `SecureChannel` |
+| Key derivation | Turn the raw secret into the ratchet's starting keys | HKDF-SHA256 (RFC 5869), salted with the transcript hash | `client/crypto_core.py` |
+| Ratchet | A new key per message, a new DH per reply | Double Ratchet: root KDF = HKDF-SHA256, chain KDF = HMAC-SHA256 | `client/ratchet.py` |
+| Encryption | Confidentiality **and** integrity | AES-256-GCM (NIST SP 800-38D); key and nonce derived from each one-time message key; header authenticated as AAD | `client/ratchet.py` |
+| Replay / reordering | Reject replays, tolerate late messages | Used message keys are deleted; keys for skipped messages are stored (bounded); a rejected message leaves the state untouched | `client/ratchet.py` |
 | Authentication | Stop man-in-the-middle | Ed25519 (RFC 8032) signature over names + identity key + transcript | `client/identity.py` |
 | Trust | Know which key belongs to "bob" | Trust on first use (like SSH) + fingerprints for out-of-band checks | `TrustStore` |
 | Key storage | Protect the identity key on disk | scrypt (N=2^15, r=8, p=1) → AES-256-GCM; KDF parameters authenticated as AAD | `client/keystore.py` |
@@ -134,6 +137,20 @@ sequenceDiagram
 **Input validation.** The code rejects low-order X25519 points and all-zero shared secrets, finite-field public keys outside `[2, p-2]` or outside the prime-order subgroup, a peer reflecting your own key back, tampered ciphertext, replayed or reordered counters, unsigned peers in authenticated mode, and messages that arrive before verification.
 
 ---
+
+## The Double Ratchet
+
+After the signed handshake, every message goes through a **Double Ratchet**, the algorithm from the Signal protocol:
+
+- **Symmetric ratchet.** Each message advances a chain: `chain_key → (next chain_key, message_key)`. The message key encrypts exactly one message and is then deleted.
+- **DH ratchet.** Whenever the conversation changes direction, the new sender includes a fresh X25519 public key in the message header. Both sides mix the new DH output into the root key and start new chains.
+
+| Property | What it means | Test |
+|---|---|---|
+| **Forward secrecy** | Stealing the current state does not decrypt messages already received: their keys are gone | `test_forward_secrecy` |
+| **Post-compromise security** | After a stolen state, one round trip with fresh DH keys locks the attacker out again | `test_post_compromise_security` |
+
+The Wire view shows the ratchet turning: the `dh` key in each message header changes whenever the speaker changes. The Session tab shows the number of DH ratchet steps and the current ratchet key. Signal starts its ratchet from X3DH, but here the starting state comes from the signed X25519 handshake. Either side may speak first: the "initiator" (smaller handshake key) ratchets immediately, and the "responder" can send on a starting chain until it receives the initiator's new key.
 
 ## Learn mode: Diffie-Hellman visualizer
 
@@ -160,15 +177,16 @@ To capture real packets in Wireshark: install it with Npcap (with loopback suppo
 - **Confidentiality.** Messages are readable only by the two endpoints (AES-256-GCM).
 - **Integrity.** Any modified frame fails the GCM tag and is rejected.
 - **Authentication.** The signed handshake binds each session to both identity keys and both ephemeral keys.
-- **Forward secrecy.** Ephemeral X25519 keys are discarded after each session, so a stolen identity key cannot decrypt past chats.
-- **Replay protection.** Counters must strictly increase, and the transcript in the AAD ties each message to its session.
+- **Forward secrecy, per message.** Every message key is deleted after use and ephemeral X25519 keys are discarded, so neither a stolen identity key nor a stolen ratchet state decrypts past messages.
+- **Post-compromise security.** A stolen ratchet state stops working after the next round trip, because each reply brings a fresh DH key.
+- **Replay protection.** A message whose key was already used is rejected, and the transcript in the AAD ties each message to its session.
 
 **Known limitations** (by design, or out of scope)
 
 - **TOFU first contact.** If Mallory is present on the *very first* chat between two users, her key gets pinned. Comparing identity fingerprints in person closes this gap; [tests/test_identity.py](tests/test_identity.py) demonstrates it.
 - **Metadata is visible.** The server sees names, room names, timing and message sizes.
 - **Passphrase protection is optional.** Users who skip it get an unencrypted key file, which is owner-only (mode 0600) on Linux/macOS; on Windows it relies on your user profile's folder permissions. A weak passphrase can still be guessed offline, although scrypt makes every guess expensive.
-- **No ratcheting.** Keys change per session, not per message (unlike the Signal protocol's Double Ratchet).
+- **The ratchet's header is not encrypted.** The server can see each message's ratchet key and counters, and so when the conversation changes direction. Signal's optional header encryption hides these.
 - **1:1 only and online only.** There are no group chats and no offline message delivery.
 
 ---
@@ -178,7 +196,8 @@ To capture real packets in Wireshark: install it with Npcap (with loopback suppo
 ```
 client/
   dh_classic.py      from-scratch finite-field DH (learn mode)
-  crypto_core.py     X25519, HKDF, AES-GCM, SecureChannel
+  crypto_core.py     X25519 key pairs, handshake key derivation
+  ratchet.py         Double Ratchet (per-message keys, DH ratchet)
   identity.py        Ed25519 identity keys, TOFU trust store
   keystore.py        passphrase-protected key files (scrypt + AES-GCM)
   keytool.py         CLI: show key info, add/change passphrase
@@ -191,7 +210,7 @@ server/
   relay.py           untrusted WebSocket relay
   attacker.py        Mallory: man-in-the-middle relay (demo only)
 common/protocol.py   JSON wire format shared by server and clients
-tests/               115 tests: unit, protocol, real network, real GUI
+tests/               127 tests: unit, protocol, real network, real GUI
 tools/capture_screenshots.py   regenerates docs/screenshots/
 tools/record_demo_gif.py       regenerates docs/demo.gif (needs requirements-dev.txt)
 .github/workflows/tests.yml    CI: Windows + Linux, Python 3.11 and 3.13
@@ -208,7 +227,8 @@ docs/                architecture diagram, screenshots
 | File | Covers |
 |---|---|
 | `test_dh_classic.py` | Safe-prime check of the RFC 3526 group, textbook example, key validation |
-| `test_crypto_core.py` | X25519, HKDF, AES-GCM, tampering, replay, low-order points |
+| `test_crypto_core.py` | X25519, low-order points, handshake key derivation and roles |
+| `test_ratchet.py` | Double Ratchet: out-of-order delivery, replay, tampering, forward secrecy, post-compromise security |
 | `test_relay.py` | Rooms, routing, sender spoofing, malformed frames (real server) |
 | `test_session.py` | Handshake state machine; proves the server sees only ciphertext |
 | `test_identity.py` | Signatures, trust store, simulated MITM attacks |
@@ -223,4 +243,5 @@ docs/                architecture diagram, screenshots
 - RFC 5869: HMAC-based Key Derivation Function (HKDF)
 - RFC 3526: More MODP Diffie-Hellman groups for IKE
 - NIST SP 800-38D: Galois/Counter Mode (GCM)
+- T. Perrin and M. Marlinspike, "The Double Ratchet Algorithm", Signal, 2016
 - W. Diffie and M. Hellman, "New Directions in Cryptography", IEEE Trans. Inf. Theory, 1976
