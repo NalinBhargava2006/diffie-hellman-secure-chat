@@ -1,0 +1,102 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1000 560" font-family="Segoe UI, Helvetica, Arial, sans-serif">
+  <defs>
+    <marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M0,0 L10,5 L0,10 z" fill="#444"/>
+    </marker>
+    <marker id="arrowRed" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M0,0 L10,5 L0,10 z" fill="#b00020"/>
+    </marker>
+  </defs>
+
+  <rect width="1000" height="560" fill="#ffffff"/>
+  <text x="500" y="34" text-anchor="middle" font-size="20" font-weight="700" fill="#222">Diffie-Hellman Secure Chat: Architecture</text>
+
+  <!-- ===== Alice client ===== -->
+  <g>
+    <rect x="30" y="60" width="290" height="330" rx="10" fill="#eef4ff" stroke="#0b3d91" stroke-width="1.5"/>
+    <text x="175" y="86" text-anchor="middle" font-size="16" font-weight="700" fill="#0b3d91">Alice's client</text>
+
+    <rect x="50" y="100" width="250" height="48" rx="6" fill="#fff" stroke="#8aa6d6"/>
+    <text x="175" y="120" text-anchor="middle" font-size="13" font-weight="600">gui.py / cli.py</text>
+    <text x="175" y="138" text-anchor="middle" font-size="11" fill="#555">Tkinter window · DH visualizer · terminal UI</text>
+
+    <rect x="50" y="160" width="250" height="48" rx="6" fill="#fff" stroke="#8aa6d6"/>
+    <text x="175" y="180" text-anchor="middle" font-size="13" font-weight="600">net.py</text>
+    <text x="175" y="198" text-anchor="middle" font-size="11" fill="#555">asyncio WebSocket thread ⇄ UI queue</text>
+
+    <rect x="50" y="220" width="250" height="48" rx="6" fill="#fff" stroke="#8aa6d6"/>
+    <text x="175" y="240" text-anchor="middle" font-size="13" font-weight="600">session.py</text>
+    <text x="175" y="258" text-anchor="middle" font-size="11" fill="#555">handshake state machine · hello → auth → msg</text>
+
+    <rect x="50" y="280" width="120" height="58" rx="6" fill="#fff" stroke="#8aa6d6"/>
+    <text x="110" y="300" text-anchor="middle" font-size="12" font-weight="600">crypto_core.py</text>
+    <text x="110" y="316" text-anchor="middle" font-size="10" fill="#555">X25519 · HKDF</text>
+    <text x="110" y="330" text-anchor="middle" font-size="10" fill="#555">AES-256-GCM</text>
+
+    <rect x="180" y="280" width="120" height="58" rx="6" fill="#fff" stroke="#8aa6d6"/>
+    <text x="240" y="300" text-anchor="middle" font-size="12" font-weight="600">identity.py</text>
+    <text x="240" y="316" text-anchor="middle" font-size="10" fill="#555">Ed25519 signatures</text>
+    <text x="240" y="330" text-anchor="middle" font-size="10" fill="#555">TOFU trust store</text>
+
+    <text x="175" y="370" text-anchor="middle" font-size="11" fill="#0b3d91">🔑 ~/.dhchat/alice/identity.pem + known_peers.json</text>
+  </g>
+
+  <!-- ===== Bob client ===== -->
+  <g>
+    <rect x="680" y="60" width="290" height="330" rx="10" fill="#eefaf0" stroke="#0d5c27" stroke-width="1.5"/>
+    <text x="825" y="86" text-anchor="middle" font-size="16" font-weight="700" fill="#0d5c27">Bob's client</text>
+    <rect x="700" y="100" width="250" height="48" rx="6" fill="#fff" stroke="#8cc79d"/>
+    <text x="825" y="120" text-anchor="middle" font-size="13" font-weight="600">gui.py / cli.py</text>
+    <text x="825" y="138" text-anchor="middle" font-size="11" fill="#555">same code as Alice</text>
+    <rect x="700" y="160" width="250" height="48" rx="6" fill="#fff" stroke="#8cc79d"/>
+    <text x="825" y="190" text-anchor="middle" font-size="13" font-weight="600">net.py</text>
+    <rect x="700" y="220" width="250" height="48" rx="6" fill="#fff" stroke="#8cc79d"/>
+    <text x="825" y="250" text-anchor="middle" font-size="13" font-weight="600">session.py</text>
+    <rect x="700" y="280" width="120" height="58" rx="6" fill="#fff" stroke="#8cc79d"/>
+    <text x="760" y="314" text-anchor="middle" font-size="12" font-weight="600">crypto_core.py</text>
+    <rect x="830" y="280" width="120" height="58" rx="6" fill="#fff" stroke="#8cc79d"/>
+    <text x="890" y="314" text-anchor="middle" font-size="12" font-weight="600">identity.py</text>
+    <text x="825" y="370" text-anchor="middle" font-size="11" fill="#0d5c27">🔑 ~/.dhchat/bob/identity.pem + known_peers.json</text>
+  </g>
+
+  <!-- ===== Relay ===== -->
+  <g>
+    <rect x="385" y="140" width="230" height="130" rx="10" fill="#fff6e5" stroke="#a36a00" stroke-width="1.5"/>
+    <text x="500" y="166" text-anchor="middle" font-size="16" font-weight="700" fill="#7a4f00">Relay server</text>
+    <text x="500" y="186" text-anchor="middle" font-size="12" fill="#333">server/relay.py · untrusted</text>
+    <text x="500" y="210" text-anchor="middle" font-size="11" fill="#555">rooms of 2 · adds "from" · forwards</text>
+    <text x="500" y="226" text-anchor="middle" font-size="11" fill="#555">frames it does not understand</text>
+    <text x="500" y="252" text-anchor="middle" font-size="12" font-weight="700" fill="#a36a00">sees only public keys,</text>
+    <text x="500" y="266" text-anchor="middle" font-size="12" font-weight="700" fill="#a36a00">signatures &amp; ciphertext</text>
+  </g>
+
+  <!-- connections -->
+  <line x1="300" y1="184" x2="383" y2="184" stroke="#444" stroke-width="2" marker-end="url(#arrow)" marker-start="url(#arrow)"/>
+  <line x1="617" y1="184" x2="700" y2="184" stroke="#444" stroke-width="2" marker-end="url(#arrow)" marker-start="url(#arrow)"/>
+  <text x="341" y="176" text-anchor="middle" font-size="10" fill="#444">WebSocket</text>
+  <text x="659" y="176" text-anchor="middle" font-size="10" fill="#444">WebSocket</text>
+
+  <!-- end-to-end tunnel -->
+  <path d="M175,400 C175,450 825,450 825,400" fill="none" stroke="#0d5c27" stroke-width="2.5" stroke-dasharray="8 5" marker-end="url(#arrow)" marker-start="url(#arrow)"/>
+  <rect x="330" y="430" width="340" height="26" rx="13" fill="#d4f5dd" stroke="#0d5c27"/>
+  <text x="500" y="448" text-anchor="middle" font-size="13" font-weight="700" fill="#0d5c27">🔒 end-to-end encrypted &amp; authenticated</text>
+
+  <!-- Mallory -->
+  <g>
+    <rect x="385" y="300" width="230" height="64" rx="10" fill="#ffecec" stroke="#b00020" stroke-dasharray="5 4"/>
+    <text x="500" y="322" text-anchor="middle" font-size="13" font-weight="700" fill="#b00020">Mallory (--attacker)</text>
+    <text x="500" y="340" text-anchor="middle" font-size="11" fill="#7a0016">server/attacker.py · swaps keys,</text>
+    <text x="500" y="354" text-anchor="middle" font-size="11" fill="#7a0016">replays or forges signatures</text>
+  </g>
+  <line x1="500" y1="298" x2="500" y2="273" stroke="#b00020" stroke-width="1.5" stroke-dasharray="4 3" marker-end="url(#arrowRed)"/>
+
+  <!-- legend -->
+  <g font-size="12" fill="#333">
+    <text x="40" y="500" font-weight="700">Per session:</text>
+    <text x="130" y="500">fresh X25519 keys → HKDF-SHA256 → one AES-256-GCM key per direction (forward secrecy)</text>
+    <text x="40" y="522" font-weight="700">Per user:</text>
+    <text x="130" y="522">long-term Ed25519 key signs (names, identity key, transcript hash) → blocks man-in-the-middle</text>
+    <text x="40" y="544" font-weight="700">Learn mode:</text>
+    <text x="130" y="544">dh_classic.py: textbook g^a mod p, 2048-bit RFC 3526 group, shown step by step in the GUI</text>
+  </g>
+</svg>

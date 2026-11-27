@@ -1,0 +1,16 @@
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+
+# Never commit keys (they live in ~/.dhchat by default, but just in case)
+*.pem
+known_peers.json
+.dhchat/
+
+# Editors / OS
+.vscode/
+.idea/
+Thumbs.db
+.DS_Store
