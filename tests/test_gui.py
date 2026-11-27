@@ -73,9 +73,10 @@ class GuiTestCase(unittest.TestCase):
         gc.collect()
         self.tmp.cleanup()
 
-    def app(self, name, url, insecure=False):
+    def app(self, name, url, insecure=False, ask=lambda purpose, error: ""):
+        # Default prompt answers "" = no passphrase, so no dialog blocks the test.
         win = tk.Toplevel(self.root)
-        app = ChatApp(win, name, "gui-test", url, self.keydir, insecure)
+        app = ChatApp(win, name, "gui-test", url, self.keydir, insecure, ask_passphrase=ask)
         self.apps.append(app)
         return app
 
@@ -85,7 +86,7 @@ class GuiTestCase(unittest.TestCase):
             self.root.update()
             time.sleep(0.01)
 
-    def wait_for(self, condition, timeout=5.0, what="condition"):
+    def wait_for(self, condition, timeout=15.0, what="condition"):  # generous for slow CI runners
         end = time.monotonic() + timeout
         while time.monotonic() < end:
             self.root.update()
@@ -140,6 +141,22 @@ class TestChatWindows(GuiTestCase):
             bob.toggle_connection()  # disconnect
             self.wait_for(lambda: alice.banner_state == "waiting", what="alice back to waiting")
             self.wait_for(lambda: bob.banner_state == "offline", what="bob offline")
+
+    def test_protected_key_unlock_and_wrong_passphrase(self):
+        with ServerThread(Relay()) as url:
+            # First connect creates a protected key...
+            app = self.app("alice", url, ask=lambda purpose, error: "hunter2")
+            app.toggle_connection()
+            self.wait_for(lambda: app.banner_state == "waiting", what="connected")
+            self.assertIn("passphrase-protected", app.transcript())
+            app.toggle_connection()
+            self.wait_for(lambda: app.net is None, what="disconnected")
+
+            # ...which can't be opened with the wrong passphrase.
+            wrong = self.app("alice", url, ask=lambda purpose, error: "wrong")
+            wrong.toggle_connection()
+            self.assertIsNone(wrong.net)
+            self.assertIn("wrong passphrase 3 times", wrong.transcript())
 
     def test_unreachable_server(self):
         app = self.app("alice", "ws://127.0.0.1:1")

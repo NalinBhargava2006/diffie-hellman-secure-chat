@@ -56,10 +56,11 @@ def run(relay, insecure: bool, steps) -> None:
         root = tk.Tk()
         root.geometry("1250x700+30+30")
         root.attributes("-topmost", True)
-        alice = ChatApp(root, "alice", "demo", url, Path(keydir), insecure)
+        no_passphrase = lambda purpose, error: ""  # noqa: E731
+        alice = ChatApp(root, "alice", "demo", url, Path(keydir), insecure, no_passphrase)
         bob_win = tk.Toplevel(root)
         bob_win.withdraw()
-        bob = ChatApp(bob_win, "bob", "demo", url, Path(keydir), insecure)
+        bob = ChatApp(bob_win, "bob", "demo", url, Path(keydir), insecure, no_passphrase)
         if insecure:
             alice.insecure_var.set(True)
             bob.insecure_var.set(True)

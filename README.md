@@ -1,16 +1,20 @@
 # Diffie-Hellman Secure Chat
 
+[![tests](https://github.com/NalinBhargava2006/diffie-hellman-secure-chat/actions/workflows/tests.yml/badge.svg)](https://github.com/NalinBhargava2006/diffie-hellman-secure-chat/actions/workflows/tests.yml)
+![Python](https://img.shields.io/badge/python-3.11%20%7C%203.13-blue)
+
 An end-to-end encrypted chat application built around the Diffie-Hellman key exchange, with a live man-in-the-middle attack and the defence that stops it.
 
 - **Elliptic-curve Diffie-Hellman (X25519)** with fresh keys every session (forward secrecy)
 - **HKDF-SHA256** to derive one **AES-256-GCM** key per direction
 - **Ed25519-signed handshake** and **trust-on-first-use** identity pinning, which block man-in-the-middle attacks
+- **Passphrase-protected identity keys** (scrypt + AES-256-GCM)
 - **Untrusted relay server:** it only ever sees public keys, signatures and ciphertext
 - **Attacker mode:** the relay can become "Mallory" to demonstrate the attack live
 - **Learn mode:** classic `g^a mod p` Diffie-Hellman implemented from scratch and visualised step by step
-- **Tkinter GUI**, command-line client, and **95 automated tests**
+- **Tkinter GUI**, command-line client, and **115 automated tests** run by CI on Windows and Linux
 
-![Verified chat](docs/screenshots/01_verified_chat.png)
+![Demo: verified chat, Mallory blocked, then succeeding against insecure mode](docs/demo.gif)
 
 ---
 
@@ -49,6 +53,17 @@ Then open three terminals in the project folder:
 Both windows turn green: **🔒 Verified end-to-end encryption**. Prefer a terminal? Use `python -m client.cli --name alice` instead (commands: `/code`, `/id`, `/forget NAME`, `/quit`).
 
 To chat between two computers, start the server with `--host 0.0.0.0` and give the clients `--server ws://<server-ip>:8765`.
+
+### Identity keys and passphrases
+
+The first time a name connects, the app creates its long-term identity key in `~/.dhchat/<name>/` and asks for a passphrase to encrypt it. Leave the passphrase empty to skip protection. From then on, a protected key asks for its passphrase on every start.
+
+```powershell
+.\.venv\Scripts\python.exe -m client.keytool info    --name alice   # fingerprint + protection status
+.\.venv\Scripts\python.exe -m client.keytool protect --name alice   # add or change a passphrase
+```
+
+`protect` keeps the same key, so peers who pinned you are unaffected. It deletes the old unprotected file only after the encrypted copy has been written and read back successfully.
 
 ---
 
@@ -113,6 +128,7 @@ sequenceDiagram
 | Nonces / replay | Never reuse a nonce, reject replays | 64-bit message counter as nonce; receiver requires it to increase | `SecureChannel` |
 | Authentication | Stop man-in-the-middle | Ed25519 (RFC 8032) signature over names + identity key + transcript | `client/identity.py` |
 | Trust | Know which key belongs to "bob" | Trust on first use (like SSH) + fingerprints for out-of-band checks | `TrustStore` |
+| Key storage | Protect the identity key on disk | scrypt (N=2^15, r=8, p=1) → AES-256-GCM; KDF parameters authenticated as AAD | `client/keystore.py` |
 | Learn mode | Show the math | Finite-field DH, RFC 3526 2048-bit MODP group, from scratch | `client/dh_classic.py` |
 
 **Input validation.** The code rejects low-order X25519 points and all-zero shared secrets, finite-field public keys outside `[2, p-2]` or outside the prime-order subgroup, a peer reflecting your own key back, tampered ciphertext, replayed or reordered counters, unsigned peers in authenticated mode, and messages that arrive before verification.
@@ -151,7 +167,7 @@ To capture real packets in Wireshark: install it with Npcap (with loopback suppo
 
 - **TOFU first contact.** If Mallory is present on the *very first* chat between two users, her key gets pinned. Comparing identity fingerprints in person closes this gap; [tests/test_identity.py](tests/test_identity.py) demonstrates it.
 - **Metadata is visible.** The server sees names, room names, timing and message sizes.
-- **Identity keys are stored unencrypted** as PEM files. They are owner-only (mode 0600) on Linux/macOS; on Windows they rely on your user profile's folder permissions. A production app would protect them with a passphrase or the OS keychain.
+- **Passphrase protection is optional.** Users who skip it get an unencrypted key file, which is owner-only (mode 0600) on Linux/macOS; on Windows it relies on your user profile's folder permissions. A weak passphrase can still be guessed offline, although scrypt makes every guess expensive.
 - **No ratcheting.** Keys change per session, not per message (unlike the Signal protocol's Double Ratchet).
 - **1:1 only and online only.** There are no group chats and no offline message delivery.
 
@@ -164,6 +180,8 @@ client/
   dh_classic.py      from-scratch finite-field DH (learn mode)
   crypto_core.py     X25519, HKDF, AES-GCM, SecureChannel
   identity.py        Ed25519 identity keys, TOFU trust store
+  keystore.py        passphrase-protected key files (scrypt + AES-GCM)
+  keytool.py         CLI: show key info, add/change passphrase
   session.py         handshake + messaging state machine (no I/O)
   net.py             asyncio network thread for the GUI
   gui.py             Tkinter window
@@ -173,8 +191,10 @@ server/
   relay.py           untrusted WebSocket relay
   attacker.py        Mallory: man-in-the-middle relay (demo only)
 common/protocol.py   JSON wire format shared by server and clients
-tests/               95 tests: unit, protocol, real network, real GUI
+tests/               115 tests: unit, protocol, real network, real GUI
 tools/capture_screenshots.py   regenerates docs/screenshots/
+tools/record_demo_gif.py       regenerates docs/demo.gif (needs requirements-dev.txt)
+.github/workflows/tests.yml    CI: Windows + Linux, Python 3.11 and 3.13
 start.bat            one-click launcher (Windows)
 docs/                architecture diagram, screenshots
 ```
@@ -192,6 +212,7 @@ docs/                architecture diagram, screenshots
 | `test_relay.py` | Rooms, routing, sender spoofing, malformed frames (real server) |
 | `test_session.py` | Handshake state machine; proves the server sees only ciphertext |
 | `test_identity.py` | Signatures, trust store, simulated MITM attacks |
+| `test_keystore.py` | Encrypted key files, wrong passphrase, tampered KDF parameters, migration |
 | `test_attacker.py` | Mallory relay vs. real clients over WebSockets |
 | `test_gui.py` | Real Tk windows: verified chat, attack banner, visualizer |
 

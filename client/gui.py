@@ -18,10 +18,12 @@ import json
 import queue
 import tkinter as tk
 from pathlib import Path
-from tkinter import ttk
+from tkinter import messagebox, simpledialog, ttk
 from tkinter.scrolledtext import ScrolledText
 
-from client.cli import DEFAULT_KEYDIR
+from client.cli import DEFAULT_KEYDIR, make_session
+from client.crypto_core import CryptoError
+from client.keystore import is_protected
 from client.dh_visualizer import DHVisualizer
 from client.net import NetClient, Snapshot, Update
 from client.session import Event
@@ -56,10 +58,12 @@ def short_frame(frame: dict, width: int = 28) -> str:
 class ChatApp(ttk.Frame):
     def __init__(self, root: tk.Tk, name: str = "", room: str = "demo",
                  server: str = "ws://127.0.0.1:8765", keydir: Path = DEFAULT_KEYDIR,
-                 insecure: bool = False) -> None:
+                 insecure: bool = False, ask_passphrase=None) -> None:
         super().__init__(root)
         self.root = root
         self.keydir = keydir
+        # Tests and scripts can inject a non-interactive prompt.
+        self.ask_passphrase = ask_passphrase or self._ask_passphrase
         self.net: NetClient | None = None
         self.snapshot: Snapshot | None = None
         self.attack_detected = False
@@ -185,12 +189,53 @@ class ChatApp(ttk.Frame):
         self._clear(self.chat)
         self._clear(self.wire)
         self.attack_detected = False
+        session = None
+        if not self.insecure_var.get():
+            # Load the identity key here, on the UI thread, so a passphrase
+            # dialog can be shown. The network thread then gets a ready Session.
+            try:
+                session = make_session(name, self.keydir, False, ask=self.ask_passphrase)
+            except CryptoError as exc:
+                self._append(f"Could not load identity key: {exc}", "error")
+                return
+            # No file path here: it would leak the OS username into screenshots.
+            protected = is_protected(self.keydir / name)
+            self._append("Identity key loaded (passphrase-protected)" if protected else
+                         f"Identity key loaded (NOT passphrase-protected; run "
+                         f"python -m client.keytool protect --name {name})", "info")
         self.net = NetClient(self.server_var.get().strip(), room, name,
-                             keydir=self.keydir, insecure=self.insecure_var.get())
+                             keydir=self.keydir, insecure=self.insecure_var.get(),
+                             session=session)
         self.net.start()
         self.root.title(f"DH Secure Chat: {name}")
         self._set_banner("waiting")
         self._refresh_controls()
+
+    def _ask_passphrase(self, purpose: str, error: str | None) -> str | None:
+        """Passphrase dialog used by keystore.open_identity()."""
+        name = self.name_var.get().strip()
+        if purpose == "unlock":
+            prompt = f"Passphrase for {name}'s identity key:"
+            if error:
+                prompt = f"{error}\n\n{prompt}"
+            return simpledialog.askstring("Unlock identity key", prompt, show="•", parent=self.root)
+
+        while True:
+            first = simpledialog.askstring(
+                "Protect your identity key",
+                f"Creating a new identity key for {name}.\n\n"
+                "Choose a passphrase to encrypt it on disk\n(leave empty for no passphrase):",
+                show="•", parent=self.root)
+            if not first:
+                return first  # None = cancelled, "" = no protection
+            second = simpledialog.askstring("Protect your identity key", "Repeat the passphrase:",
+                                            show="•", parent=self.root)
+            if second is None:
+                return None
+            if first == second:
+                return first
+            messagebox.showwarning("Passphrases differ", "The passphrases did not match. Try again.",
+                                   parent=self.root)
 
     def send_message(self) -> None:
         text = self.msg_var.get().strip()

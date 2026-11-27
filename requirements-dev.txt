@@ -1,0 +1,3 @@
+# Only needed for tools/record_demo_gif.py (the app itself does not need it)
+-r requirements.txt
+pillow>=10

@@ -17,6 +17,7 @@ from __future__ import annotations
 
 import argparse
 import asyncio
+import getpass
 import sys
 import threading
 from pathlib import Path
@@ -24,7 +25,9 @@ from pathlib import Path
 from websockets.asyncio.client import ClientConnection, connect
 from websockets.exceptions import ConnectionClosed
 
-from client.identity import Identity, TrustStore
+from client.crypto_core import CryptoError
+from client.identity import TrustStore
+from client.keystore import KEY_FILE, LEGACY_FILE, AskPassphrase, is_protected, open_identity
 from client.session import Event, NotReady, Result, Session
 from common import protocol as proto
 
@@ -119,19 +122,50 @@ async def send_loop(ws: ClientConnection, session: Session) -> None:
                 print(f"! not sent: {exc}", flush=True)
 
 
-def make_session(name: str, keydir: Path, insecure: bool) -> Session:
+def make_session(name: str, keydir: Path, insecure: bool,
+                 ask: AskPassphrase | None = None) -> Session:
+    """Build a Session, loading the identity key (prompting via `ask` if given)."""
     if insecure:
         return Session(name)
     home = keydir / name  # separate keys per user name, so one machine can run alice + bob
-    identity = Identity.load_or_create(home / "identity.pem")
+    identity = open_identity(home, ask)
     return Session(name, identity, TrustStore(home / "known_peers.json"))
+
+
+def key_status(keydir: Path, name: str) -> str:
+    if is_protected(keydir / name):
+        return f"{keydir / name / KEY_FILE} (passphrase-protected)"
+    return (f"{keydir / name / LEGACY_FILE} (NOT passphrase-protected; "
+            f"protect it with: python -m client.keytool protect --name {name})")
+
+
+def terminal_ask(purpose: str, error: str | None) -> str | None:
+    """Passphrase prompt for the terminal (input is not echoed)."""
+    if error:
+        print(f"! {error}")
+    try:
+        if purpose == "unlock":
+            return getpass.getpass("Passphrase for your identity key: ")
+        print("Creating your identity key. Choose a passphrase to protect it")
+        print("(leave empty for no passphrase).")
+        while True:
+            first = getpass.getpass("New passphrase: ")
+            if not first or first == getpass.getpass("Repeat passphrase: "):
+                return first
+            print("! passphrases do not match, try again")
+    except (EOFError, KeyboardInterrupt):
+        return None
 
 
 async def run(url: str, room: str, name: str, keydir: Path = DEFAULT_KEYDIR,
               insecure: bool = False) -> int:
-    session = make_session(name, keydir, insecure)
+    try:
+        session = make_session(name, keydir, insecure, ask=terminal_ask)
+    except CryptoError as exc:
+        print(f"Could not load identity key: {exc}", file=sys.stderr)
+        return 1
     if session.identity:
-        print(f"Identity key: {keydir / name / 'identity.pem'}")
+        print(f"Identity key: {key_status(keydir, name)}")
         print(f"Your fingerprint: {session.identity.fingerprint}")
     else:
         print("! INSECURE MODE: handshakes are not signed")

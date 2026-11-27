@@ -76,6 +76,20 @@ class Identity:
         return cls(Ed25519PrivateKey.generate())
 
     @classmethod
+    def from_private_bytes(cls, raw: bytes) -> "Identity":
+        if len(raw) != IDENTITY_KEY_LEN:
+            raise CryptoError("identity private key must be 32 bytes")
+        return cls(Ed25519PrivateKey.from_private_bytes(raw))
+
+    def private_bytes(self) -> bytes:
+        """The raw 32-byte private key. Only for the encrypted keystore."""
+        return self._private.private_bytes(
+            serialization.Encoding.Raw,
+            serialization.PrivateFormat.Raw,
+            serialization.NoEncryption(),
+        )
+
+    @classmethod
     def load_or_create(cls, path: Path) -> "Identity":
         """Load the key from `path`, creating and saving a new one if missing.
 
