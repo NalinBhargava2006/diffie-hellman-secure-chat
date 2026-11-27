@@ -317,6 +317,8 @@ def main() -> None:
     parser.add_argument("--keydir", type=Path, default=DEFAULT_KEYDIR)
     parser.add_argument("--insecure", action="store_true")
     parser.add_argument("--connect", action="store_true", help="connect immediately")
+    parser.add_argument("--geometry", default="1250x720",
+                        help="Tk window size/position, e.g. 1100x680+40+40")
     args = parser.parse_args()
 
     try:  # crisp text on high-DPI Windows screens
@@ -327,7 +329,7 @@ def main() -> None:
 
     root = tk.Tk()
     root.title("DH Secure Chat")
-    root.geometry("1250x720")
+    root.geometry(args.geometry)
     root.minsize(900, 560)
     app = ChatApp(root, args.name, args.room, args.server, args.keydir, args.insecure)
     if args.connect and args.name:

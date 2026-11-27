@@ -115,7 +115,10 @@ class TestChatWindows(GuiTestCase):
             alice.send_message()
             self.wait_for(lambda: "TOP SECRET meeting at 5" in bob.transcript(), what="bob receives")
             self.assertIn("alice: TOP SECRET meeting at 5", bob.transcript())
-            self.assertIn("alice: TOP SECRET meeting at 5", alice.transcript())
+            # Alice's own copy shows up on her window's next poll, which can be
+            # a moment after Bob's, so wait rather than assert immediately.
+            self.wait_for(lambda: "alice: TOP SECRET meeting at 5" in alice.transcript(),
+                          what="alice sees her own message")
             self.assertEqual(alice.msg_var.get(), "")
 
             wire = alice.wire.get("1.0", "end")

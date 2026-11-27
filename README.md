@@ -18,12 +18,22 @@ An end-to-end encrypted chat application built around the Diffie-Hellman key exc
 
 Requires Python 3.11+.
 
+**One click (Windows):** double-click **`start.bat`**. On the first run it creates `.venv` and installs the dependencies. Every run opens the relay server window plus Alice's and Bob's chat windows, already connected.
+
+```powershell
+.\start.bat              # normal: relay + Alice + Bob
+.\start.bat attack       # Mallory relay (replays the real signatures)
+.\start.bat attack-key   # Mallory relay (signs with her own key)
+```
+
+**Manual setup (any OS):**
+
 ```powershell
 python -m venv .venv
 .\.venv\Scripts\python.exe -m pip install -r requirements.txt
 ```
 
-Open three terminals in the project folder:
+Then open three terminals in the project folder:
 
 ```powershell
 # 1. relay server
@@ -53,7 +63,7 @@ The core of the project: the **same attack** succeeds against unauthenticated Di
 | 3 | `--attacker` | normal | ✅ **Blocked:** *"handshake signature is INVALID"*. Mallory replayed the real signatures, but they cover a different transcript. |
 | 4 | `--attacker-key` | normal | ✅ **Blocked:** *"bob's identity key has CHANGED!"*. Mallory signed with her own key. |
 
-Start the attacker with `python -m server.relay --attacker` (or `--attacker-key`). Mallory's log during scenario 1:
+Start the attacker with `.\start.bat attack` (or `python -m server.relay --attacker`; use `attack-key` / `--attacker-key` for scenario 4). Mallory's log during scenario 1:
 
 ```
 [mallory] [MITM] swapped bob's public key for Mallory's before sending to alice
@@ -165,6 +175,7 @@ server/
 common/protocol.py   JSON wire format shared by server and clients
 tests/               95 tests: unit, protocol, real network, real GUI
 tools/capture_screenshots.py   regenerates docs/screenshots/
+start.bat            one-click launcher (Windows)
 docs/                architecture diagram, screenshots
 ```
 
