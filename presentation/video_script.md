@@ -1,7 +1,8 @@
 # Video script: Diffie-Hellman Secure Chat (PBA 4), 5 minutes
 
 The full spoken text for each slide is in that slide's **speaker notes** in
-`RollNo_Name_PBA4.pptx`. This page gives the timing and the live-demo steps.
+`590018008_NALIN_BHARGAVA_PBA4.pptx`. This page gives the timing and the live-demo steps.
+The written report is `Project_Report_PBA4.docx` in this folder.
 
 ## Before recording
 
@@ -50,6 +51,4 @@ The full spoken text for each slide is in that slide's **speaker notes** in
 
 ## Upload checklist
 
-- [ ] Replace `[Your Name]` and `[Roll No]` on slide 1 (and in slide 1's notes)
-- [ ] Rename the file to `RollNo_Name_PBA4.pptx` with your real roll number and name
 - [ ] Upload the PPT, the video, and the source code (a zip of the GitHub repository) to LMS

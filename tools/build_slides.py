@@ -1,4 +1,4 @@
-"""Build the 5-slide PBA presentation: presentation/RollNo_Name_PBA4.pptx
+"""Build the 5-slide PBA presentation: presentation/<SAP ID>_<NAME>_PBA4.pptx
 
     python tools/build_slides.py
 
@@ -19,7 +19,10 @@ from pptx.util import Inches, Pt
 
 ROOT = Path(__file__).resolve().parent.parent
 SHOTS = ROOT / "docs" / "screenshots"
-OUT = ROOT / "presentation" / "RollNo_Name_PBA4.pptx"
+NAME = "NALIN BHARGAVA"
+SAP_ID = "590018008"
+BATCH = "17"
+OUT = ROOT / "presentation" / f"{SAP_ID}_{NAME.replace(' ', '_')}_PBA4.pptx"
 
 # Palette: night navy dominates, green = verified/secure, red = attacker.
 INK = RGBColor(0x0E, 0x1A, 0x2B)
@@ -164,9 +167,9 @@ def slide_title(prs):
          "An end-to-end encrypted chat app that detects and blocks a man-in-the-middle",
          size=18, color=SOFT)
 
-    rows = [("Name", "[Your Name]"), ("Roll No", "[Roll No]"),
+    rows = [("Name", NAME), ("SAP ID", SAP_ID), ("Batch", BATCH),
             ("AI tool used", "Claude (Anthropic), through Claude Code")]
-    y = 4.35
+    y = 4.15
     for label, value in rows:
         text(s, 0.7, y, 1.6, 0.4, label, size=14, color=SOFT)
         text(s, 2.3, y, 4.2, 0.4, value, size=16, bold=True, color=WHITE)
@@ -180,7 +183,7 @@ def slide_title(prs):
          size=12, italic=True, color=SOFT)
 
     notes(s, (
-        "Hello, my name is [Your Name], roll number [Roll No]. My project is PBA 4, a Diffie-Hellman "
+        f"Hello, my name is Nalin Bhargava, SAP ID {SAP_ID}, batch {BATCH}. My project is PBA 4, a Diffie-Hellman "
         "secure chat. It is a working chat application in Python with a Tkinter window. Two people "
         "agree on a secret key over a server they do not trust, the app proves who is on the other "
         "end, and it shows live how a man-in-the-middle attack is caught. I used Claude, an AI tool "
