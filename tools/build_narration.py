@@ -87,7 +87,8 @@ PARTS = [
                 "active attacker you also need authentication, here Ed25519 signatures."),
         ("say", "Claude, through Claude Code, helped me plan the phases, design the protocol, "
                 "write code and tests, and debug problems such as a Tkinter threading crash. I "
-                "reviewed and ran everything myself, and I can explain every line. Thank you."),
+                "reviewed and ran everything myself, and I can explain every line. The full source "
+                "code is on GitHub at the link on this slide. Thank you."),
         ("do", "Stop the recording."),
     ]),
 ]

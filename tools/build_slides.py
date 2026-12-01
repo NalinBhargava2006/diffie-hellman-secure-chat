@@ -22,6 +22,7 @@ SHOTS = ROOT / "docs" / "screenshots"
 NAME = "NALIN BHARGAVA"
 SAP_ID = "590018008"
 BATCH = "17"
+REPO_URL = "https://github.com/NalinBhargava2006/diffie-hellman-secure-chat"
 OUT = ROOT / "presentation" / f"{SAP_ID}_{NAME.replace(' ', '_')}_PBA4.pptx"
 
 # Palette: night navy dominates, green = verified/secure, red = attacker.
@@ -406,6 +407,11 @@ def slide_conclusion(prs):
     s = prs.slides.add_slide(prs.slide_layouts[6])
     background(s, INK)
     text(s, 0.6, 0.42, 12.1, 0.8, "Conclusion", size=36, bold=True, font=HEAD, color=WHITE)
+    link = text(s, 5.2, 0.6, 7.5, 0.45, [[("Source code:  ", {"color": SOFT}),
+                                          (REPO_URL, {"color": GREEN, "bold": True})]],
+                size=16, align=PP_ALIGN.RIGHT)
+    # Link the whole box (a run-level link would be drawn in the theme's dark blue).
+    link.click_action.hyperlink.address = REPO_URL
 
     stats = [("127", "automated tests pass"), ("4 / 4", "CI jobs green: Windows + Ubuntu"),
              ("0", "messages stolen once signed")]
@@ -450,7 +456,7 @@ def slide_conclusion(prs):
         "I used Claude through Claude Code as my AI tool. It helped me plan the project in phases, "
         "design the protocol, write code and tests, and debug problems like a Tkinter crash when the "
         "network thread touched the window. I reviewed and ran everything myself and I can explain "
-        "every line. Thank you."
+        "every line. The full source code is on GitHub at the link on this slide. Thank you."
     ))
 
 
