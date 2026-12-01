@@ -52,7 +52,18 @@ Then open three terminals in the project folder:
 
 Both windows turn green: **🔒 Verified end-to-end encryption**. Prefer a terminal? Use `python -m client.cli --name alice` instead (commands: `/code`, `/id`, `/forget NAME`, `/quit`).
 
-To chat between two computers, start the server with `--host 0.0.0.0` and give the clients `--server ws://<server-ip>:8765`.
+### Chatting between two laptops
+
+Both laptops need a copy of the project and must be on the same Wi-Fi or phone hotspot. College and public Wi-Fi often block laptop-to-laptop traffic, so a hotspot is the safer choice.
+
+```powershell
+.\host.bat          # laptop 1: starts the relay for the network, prints its address, opens your chat window
+.\join.bat 192.168.1.23   # laptop 2: use the address host.bat printed
+```
+
+If Windows Firewall asks when `host.bat` starts, allow Python on **private** networks. `join.bat` checks that it can reach the host first, and if it can't, it explains what to check. Compare the safety codes on the two screens: if they match, nobody is in the middle. `host.bat attack` runs Mallory as the network relay instead.
+
+Manual equivalent: `python -m server.relay --host 0.0.0.0` on one machine, and `python -m client.gui --server ws://<that-ip>:8765` on each client.
 
 ### Identity keys and passphrases
 
