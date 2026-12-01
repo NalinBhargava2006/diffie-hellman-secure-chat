@@ -19,13 +19,13 @@ The written report is `Project_Report_PBA4.docx` in this folder.
 
 | Time | What is on screen | What you say |
 | --- | --- | --- |
-| 0:00 – 0:30 | Slide 1: Title | Speaker notes, slide 1 |
-| 0:30 – 1:30 | Slide 2: Problem and concept | Speaker notes, slide 2 (walk through the p = 23 example) |
-| 1:30 – 2:20 | Slide 3: Design | Speaker notes, slide 3 (follow the six flow boxes with the mouse) |
-| 2:20 – 4:15 | **Live demo** (steps below), then slide 4 for a few seconds as the summary | Explain each step as you do it |
-| 4:15 – 5:00 | Slide 5: Conclusion | Speaker notes, slide 5 |
+| 0:00 – 0:25 | Slide 1: Title | Script, Part 1 |
+| 0:25 – 1:15 | Slide 2: Problem and concept | Script, Part 2 (walk through the p = 23 example) |
+| 1:15 – 1:55 | Slide 3: Design | Script, Part 3 (follow the six flow boxes with the mouse) |
+| 1:55 – 4:15 | **Live demo** (steps below), then slide 4 for a few seconds as the summary | Script, Parts 4 and 5 |
+| 4:15 – 4:50 | Slide 5: Conclusion | Script, Part 6 |
 
-## Live demo (about 2 minutes)
+## Live demo (about 2 minutes 10 seconds)
 
 1. **Verified chat (25 s).** Run `.\start.bat`. Click **Connect** in Alice's
    window, then in Bob's. Point at the green banner and the matching safety
