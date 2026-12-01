@@ -3,14 +3,17 @@
 The full spoken text for each slide is in that slide's **speaker notes** in
 `590018008_NALIN_BHARGAVA_PBA4.pptx`. This page gives the timing and the live-demo steps.
 The written report is `Project_Report_PBA4.docx` in this folder.
+**The word-for-word script to read while recording is `Video_Narration_Script.docx`.**
 
 ## Before recording
 
 1. Close other windows; set the screen to 1920 × 1080 if you can.
 2. Open a terminal in the project folder and run `.\start.bat` once to check
    that the relay and both windows start, then close them.
-3. Have the PPT open in slideshow mode and a screen recorder ready (Windows:
-   **Win + Alt + R** with Xbox Game Bar, or OBS Studio).
+3. Have the PPT open in slideshow mode and a screen recorder ready that
+   captures the **whole screen**: Snipping Tool (**Win + Shift + R**, turn the
+   microphone on) or OBS Studio. Not Xbox Game Bar: it records only one app
+   window, so switching to the chat windows would be lost.
 
 ## Timing
 
